@@ -417,16 +417,29 @@ public class MainActivity extends AppCompatActivity {
 
             @Override
             public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
-                String urlStr = request.getUrl().toString();
+                if (request != null && request.getUrl() != null) {
+                    String urlStr = request.getUrl().toString();
 
-                if (urlStr.endsWith("appConfig.js")) {
-                    try {
-                        File configFile = new File(getFilesDir(), "appConfig.js");
-                        if (configFile.exists()) {
-                            InputStream targetStream = new FileInputStream(configFile);
-                            return new WebResourceResponse("application/javascript", "UTF-8", targetStream);
+                    if (urlStr.endsWith("appConfig.js")) {
+                        try {
+                            File configFile = new File(getFilesDir(), "appConfig.js");
+                            if (configFile.exists()) {
+                                InputStream targetStream = new FileInputStream(configFile);
+                                return new WebResourceResponse("application/javascript", "UTF-8", targetStream);
+                            }
+                        } catch (Exception ignored) {}
+                    }
+
+                    if (allowCors != null && urlStr.contains("#")) {
+                        int hashIdx = urlStr.indexOf('#');
+                        String frag = urlStr.substring(hashIdx + 1);
+                        if (!frag.startsWith("!ua=") && frag.contains("ua=")) {
+                            WebResourceResponse intercepted = allowCors.interceptRequest(request);
+                            if (intercepted != null) {
+                                return intercepted;
+                            }
                         }
-                    } catch (Exception ignored) {}
+                    }
                 }
 
                 return super.shouldInterceptRequest(view, request);
@@ -886,6 +899,7 @@ public class MainActivity extends AppCompatActivity {
                         break;
                     }
                 }
+
                 if (allGranted) {
                     pendingPermissionRequest.grant(pendingPermissionRequest.getResources());
                 } else {
