@@ -65,9 +65,6 @@ public class MainActivity extends AppCompatActivity {
     private MenuControler menuControler;
     private DownloadHelper downloadHelper;
     private AllowCors allowCors;
-    // >>> ALLOW_CORS_UI_START
-    private AllowCorsUI allowCorsUI;
-    // >>> ALLOW_CORS_UI_END
 
     private ValueCallback<Uri[]> uploadMessage;
     private ActivityResultLauncher<Intent> fileChooserLauncher;
@@ -235,11 +232,7 @@ public class MainActivity extends AppCompatActivity {
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true);
 
-        allowCors = new AllowCors(this, webView, defaultWebViewUa);
-        allowCors.register();
-        // >>> ALLOW_CORS_UI_START
-        allowCorsUI = new AllowCorsUI(this, defaultWebViewUa);
-        // >>> ALLOW_CORS_UI_END
+        allowCors = new AllowCors(this, defaultWebViewUa);
 
         webView.addJavascriptInterface(downloadHelper, "AndroidBridge");
         webView.addJavascriptInterface(new ConfigSaverInterface(this), "AndroidBridgeSaver");
@@ -382,9 +375,6 @@ public class MainActivity extends AppCompatActivity {
                 super.onPageStarted(view, url, favicon);
                 if (view == webView && url != null && url.startsWith("file://")) {
                     view.evaluateJavascript("window.webhtml = true;", null);
-                    if (allowCors != null) {
-                        allowCors.injectFetchHook(view, url);
-                    }
                 }
             }
 
@@ -395,9 +385,6 @@ public class MainActivity extends AppCompatActivity {
                 if (view == webView) {
                     if (url != null && url.startsWith("file://")) {
                         view.evaluateJavascript("window.webhtml = true;", null);
-                        if (allowCors != null) {
-                            allowCors.injectFetchHook(view, url);
-                        }
                     }
 
                     if (background) {
@@ -431,14 +418,12 @@ public class MainActivity extends AppCompatActivity {
                         } catch (Exception ignored) {}
                     }
 
-                    // >>> ALLOW_CORS_UI_START
-                    if (allowCorsUI != null && urlStr.contains("#")) {
-                        WebResourceResponse intercepted = allowCorsUI.interceptRequest(request);
+                    if (allowCors != null && urlStr.contains("#")) {
+                        WebResourceResponse intercepted = allowCors.interceptRequest(request);
                         if (intercepted != null) {
                             return intercepted;
                         }
                     }
-                    // >>> ALLOW_CORS_UI_END
                 }
 
                 return super.shouldInterceptRequest(view, request);
