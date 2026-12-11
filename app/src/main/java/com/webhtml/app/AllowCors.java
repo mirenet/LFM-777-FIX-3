@@ -19,7 +19,9 @@ import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.net.URLDecoder;
+import java.util.HashMap;
 import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -231,6 +233,22 @@ public class AllowCors {
         return 0;
     }
 
+    private void applyStandardHeaders(HttpURLConnection connection, String finalUa) {
+        if (connection == null) return;
+        if (finalUa != null && !finalUa.isEmpty()) {
+            connection.setRequestProperty("User-Agent", finalUa);
+        }
+        String lowerUa = finalUa != null ? finalUa.toLowerCase(Locale.ROOT) : "";
+        boolean isHtmlMode = lowerUa.contains("mozilla");
+        if (isHtmlMode) {
+            connection.setRequestProperty("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,image/*,*/*;q=0.8");
+            connection.setRequestProperty("Accept-Language", "en-US,en;q=0.9");
+            connection.setRequestProperty("Upgrade-Insecure-Requests", "1");
+        } else {
+            connection.setRequestProperty("Accept", "application/json, application/ld+json, text/plain, */*");
+        }
+    }
+
     private static final class ConnectionClosingInputStream extends FilterInputStream {
         private final HttpURLConnection connection;
         private volatile boolean closed = false;
@@ -264,10 +282,7 @@ public class AllowCors {
         if (hashIdx == -1) return null;
 
         String fragment = rawUrl.substring(hashIdx + 1);
-        if (fragment.startsWith("!ua=")) {
-            return null;
-        }
-        if (!fragment.contains("ua=")) {
+        if (fragment.startsWith("!ua=") || !fragment.contains("ua=")) {
             return null;
         }
 
@@ -280,8 +295,7 @@ public class AllowCors {
                 ? customUa
                 : getWebViewUserAgent();
 
-        String lowerUa = finalUa.toLowerCase(Locale.ROOT);
-        boolean isHtmlMode = lowerUa.contains("mozilla");
+        boolean isHtmlMode = finalUa.toLowerCase(Locale.ROOT).contains("mozilla");
 
         HttpURLConnection connection = null;
         try {
@@ -295,17 +309,7 @@ public class AllowCors {
             connection.setInstanceFollowRedirects(true);
             connection.setConnectTimeout(abortTimeoutMs);
             connection.setReadTimeout(abortTimeoutMs);
-
-            if (!finalUa.isEmpty()) {
-                connection.setRequestProperty("User-Agent", finalUa);
-            }
-            if (isHtmlMode) {
-                connection.setRequestProperty("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,image/*,*/*;q=0.8");
-                connection.setRequestProperty("Accept-Language", "en-US,en;q=0.9");
-                connection.setRequestProperty("Upgrade-Insecure-Requests", "1");
-            } else {
-                connection.setRequestProperty("Accept", "application/json, application/ld+json, text/plain, */*");
-            }
+            applyStandardHeaders(connection, finalUa);
 
             int statusCode = connection.getResponseCode();
             String contentTypeHeader = connection.getContentType();
@@ -344,6 +348,15 @@ public class AllowCors {
                     reasonPhrase = (statusCode >= 200 && statusCode < 300) ? "OK" : "Response";
                 }
                 response.setStatusCodeAndReasonPhrase(statusCode, reasonPhrase);
+
+                Map<String, String> headers = new HashMap<>();
+                headers.put("Access-Control-Allow-Origin", "*");
+                String disposition = connection.getHeaderField("Content-Disposition");
+                String suggestedFilename = extractFilenameFromContentDisposition(disposition);
+                if (suggestedFilename != null && !suggestedFilename.isEmpty()) {
+                    headers.put("X-Suggested-Filename", suggestedFilename);
+                }
+                response.setResponseHeaders(headers);
             }
 
             return response;
@@ -414,17 +427,7 @@ public class AllowCors {
 
                 String reqMethod = (method != null && !method.trim().isEmpty()) ? method.trim().toUpperCase(Locale.ROOT) : "GET";
                 connection.setRequestMethod(reqMethod);
-                if (!finalUa.isEmpty()) {
-                    connection.setRequestProperty("User-Agent", finalUa);
-                }
-
-                if (isHtmlMode) {
-                    connection.setRequestProperty("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,image/*,*/*;q=0.8");
-                    connection.setRequestProperty("Accept-Language", "en-US,en;q=0.9");
-                    connection.setRequestProperty("Upgrade-Insecure-Requests", "1");
-                } else {
-                    connection.setRequestProperty("Accept", "application/json, application/ld+json, text/plain, */*");
-                }
+                applyStandardHeaders(connection, finalUa);
 
                 connection.setInstanceFollowRedirects(true);
                 connection.setConnectTimeout(abortTimeoutMs);
