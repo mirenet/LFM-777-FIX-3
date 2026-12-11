@@ -65,6 +65,9 @@ public class MainActivity extends AppCompatActivity {
     private MenuControler menuControler;
     private DownloadHelper downloadHelper;
     private AllowCors allowCors;
+    // >>> ALLOW_CORS_UI_START
+    private AllowCorsUI allowCorsUI;
+    // >>> ALLOW_CORS_UI_END
 
     private ValueCallback<Uri[]> uploadMessage;
     private ActivityResultLauncher<Intent> fileChooserLauncher;
@@ -234,6 +237,9 @@ public class MainActivity extends AppCompatActivity {
 
         allowCors = new AllowCors(this, webView, defaultWebViewUa);
         allowCors.register();
+        // >>> ALLOW_CORS_UI_START
+        allowCorsUI = new AllowCorsUI(this, defaultWebViewUa);
+        // >>> ALLOW_CORS_UI_END
 
         webView.addJavascriptInterface(downloadHelper, "AndroidBridge");
         webView.addJavascriptInterface(new ConfigSaverInterface(this), "AndroidBridgeSaver");
@@ -303,11 +309,6 @@ public class MainActivity extends AppCompatActivity {
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 return handleUrlLoading(view, request.getUrl().toString());
             }
-
-            /* @Override
-            public boolean shouldOverrideUrlLoading(WebView view, String url) {
-                return handleUrlLoading(view, url);
-            } */
 
             private boolean handleUrlLoading(WebView view, String url) {
                 if (isExternalDomain(url)) {
@@ -430,16 +431,14 @@ public class MainActivity extends AppCompatActivity {
                         } catch (Exception ignored) {}
                     }
 
-                    if (allowCors != null && urlStr.contains("#")) {
-                        int hashIdx = urlStr.indexOf('#');
-                        String frag = urlStr.substring(hashIdx + 1);
-                        if (!frag.startsWith("!ua=") && frag.contains("ua=")) {
-                            WebResourceResponse intercepted = allowCors.interceptRequest(request);
-                            if (intercepted != null) {
-                                return intercepted;
-                            }
+                    // >>> ALLOW_CORS_UI_START
+                    if (allowCorsUI != null && urlStr.contains("#")) {
+                        WebResourceResponse intercepted = allowCorsUI.interceptRequest(request);
+                        if (intercepted != null) {
+                            return intercepted;
                         }
                     }
+                    // >>> ALLOW_CORS_UI_END
                 }
 
                 return super.shouldInterceptRequest(view, request);
