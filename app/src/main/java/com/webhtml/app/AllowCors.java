@@ -6,12 +6,15 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 
+import java.io.ByteArrayInputStream;
 import java.io.FilterInputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
+import java.net.SocketTimeoutException;
 import java.net.URL;
 import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -116,6 +119,19 @@ public class AllowCors {
         } else {
             connection.setRequestProperty("Accept", "application/json, application/ld+json, text/plain, */*");
         }
+    }
+
+    private static WebResourceResponse buildTimeoutResponse() {
+        byte[] bodyBytes = "{\"error\":\"Request Timeout\"}".getBytes(StandardCharsets.UTF_8);
+        InputStream bodyStream = new ByteArrayInputStream(bodyBytes);
+        WebResourceResponse response = new WebResourceResponse("application/json", "UTF-8", bodyStream);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+            response.setStatusCodeAndReasonPhrase(408, "Request Timeout");
+            Map<String, String> headers = new HashMap<>();
+            headers.put("Access-Control-Allow-Origin", "*");
+            response.setResponseHeaders(headers);
+        }
+        return response;
     }
 
     private static final class ConnectionClosingInputStream extends FilterInputStream {
@@ -229,6 +245,13 @@ public class AllowCors {
             }
 
             return response;
+        } catch (SocketTimeoutException e) {
+            if (connection != null) {
+                try {
+                    connection.disconnect();
+                } catch (Exception ignored) {}
+            }
+            return buildTimeoutResponse();
         } catch (Exception e) {
             if (connection != null) {
                 try {
